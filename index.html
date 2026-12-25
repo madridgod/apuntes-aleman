@@ -67,6 +67,7 @@ dialog.full[open]{display:flex;flex-direction:column}
 .full .bar:last-child button{padding:0 11px}
 .full .bar:last-child{gap:6px}
 .full .bar p{flex:1;margin:0;font-weight:600;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.full .del{color:#ff9d94}
 .full .bar .main{background:#ffcf0d;color:#121212}
 .track{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
 .track.zoom{overflow-x:hidden}
@@ -85,14 +86,14 @@ dialog.full[open]{display:flex;flex-direction:column}
 <div class="box row" id="msg" role="status" hidden><p></p><button id="msgx">Cerrar</button></div>
 <div class="box" id="up" hidden><div class="row"><p id="upt" role="status"></p><button id="upstop">Parar</button></div><progress id="upp" max="1" value="0"></progress></div>
 <div class="box row" id="ai" hidden><p id="ait"></p><button id="aigo">Organizar</button></div>
-<div class="row" id="tools" hidden><button id="review">Repasar</button><button id="sel">Seleccionar</button><button id="size">Más pequeñas</button></div>
+<div class="row" id="tools" hidden><button id="review">Repasar</button><button id="sel">Seleccionar</button><button id="all" hidden>Marcar todo</button><button id="size">Más pequeñas</button></div>
 <div id="empty" hidden><h2>Trae aquí tus imágenes y vídeos</h2><p>Pulsa el botón y marca en Fotos todo lo que quieras. Se comprime antes de guardarse, y lo repetido se salta.</p><button class="main" id="add2">Elegir de Fotos</button></div>
 <p id="none" hidden>No hay nada con ese filtro.</p>
 <div id="grid"></div><div id="more"></div><section id="copy"><h2>Copia de seguridad</h2><p>Todo está solo en este dispositivo. Guarda una copia de vez en cuando en Archivos o iCloud: si borras la app, se pierde.</p><div class="row"><button id="bk">Hacer copia</button><button id="rs">Recuperar copia</button></div><input id="rf" type="file" hidden></section><p id="usage"></p>
 </main>
 <div class="row" id="bulk" hidden><strong id="bn"></strong><select id="bt" aria-label="Mover a un tema"></select><button class="bad" id="bd">Borrar</button><button id="bx">Listo</button></div>
 
-<dialog class="full" id="view" aria-label="Visor"><div class="bar"><p id="vt"></p><button id="vx">Cerrar</button></div><div class="track" id="track"></div><p id="vnote"></p>
+<dialog class="full" id="view" aria-label="Visor"><div class="bar"><p id="vt"></p><button class="del" id="vd">Borrar</button><button id="vx">Cerrar</button></div><div class="track" id="track"></div><p id="vnote"></p>
 <div class="bar"><button id="vp" aria-label="Anterior">‹</button><button id="vf" aria-pressed="false">Favorita</button><button id="vz">Ampliar</button><button id="ve">Editar</button><button id="vn" aria-label="Siguiente">›</button></div></dialog>
 
 <dialog class="full" id="rev" aria-label="Repaso"><div class="bar"><p id="rt"></p><button id="rx">Salir</button></div><div class="track" id="rtrack"></div>
@@ -137,7 +138,7 @@ function draw(){const sx=$('topics').scrollLeft;drawTopics();$('topics').scrollL
   const want=f.slice(0,shown).map(card),g=$('grid');
   if(want.length!==g.children.length||want.some((n,i)=>g.children[i]!==n))g.replaceChildren(...want);
   const due=f.filter(x=>(x.due||0)<=Date.now()).length;$('review').textContent=due?'Repasar '+Math.min(due,20):'Nada que repasar hoy';$('review').disabled=!due;
-  $('sel').textContent=picking?'Cancelar':'Seleccionar';$('bulk').hidden=!picking;$('bn').textContent=num(picked.size,'marcado','marcados');$('bt').disabled=$('bd').disabled=!picked.size;
+  $('sel').textContent=picking?'Cancelar':'Seleccionar';$('bulk').hidden=!picking;$('review').hidden=$('size').hidden=picking;$('all').hidden=!picking;$('all').textContent=f.length&&f.every(x=>picked.has(x.id))?'Quitar marcas':'Marcar todo';$('bn').textContent=num(picked.size,'marcado','marcados');$('bt').disabled=$('bd').disabled=!picked.size;
   if(picking)fill($('bt'),'',true);
   const todo=items.filter(x=>!x.ai).length;$('ai').hidden=!sample||!maxImg||!(todo||aiBusy);
   if(!aiBusy){$('ait').textContent='Claude puede leer '+(todo===1?'el apunte nuevo':'los '+todo+' apuntes nuevos')+' y ponerles título, tema y texto para buscarlos.'+(items.some(x=>x.video&&!x.ai)?' De los vídeos ve unos fotogramas, no oye el sonido.':'')+' Gasta de tu uso de Claude.';$('aigo').textContent='Organizar'}}
@@ -270,11 +271,16 @@ function openEdit(x,d){editing=x.id;fill($('es'),x.topic);$('et').value=d?.t??x.
 $('es').onchange=()=>{$('enl').hidden=$('es').value!==NEW;if(!$('enl').hidden)$('en').focus()};
 $('ex').onclick=()=>$('edit').close();$('edit').addEventListener('close',()=>editing=null);
 $('eok').onclick=()=>{let t=$('es').value;if(t===NEW){t=$('en').value.trim();if(!t){$('en').focus();return}t=topicsAll().find(k=>norm(k)===norm(t))||t}save(editing,{title:$('et').value.trim(),topic:t,note:$('eo').value.trim()});$('edit').close()};
+/* al borrar desde el visor, sigue con la siguiente */
+function skip(ids){const t=$('track');for(const id of ids){const i=cur.indexOf(id);if(i<0)continue;const s=t.children[i];zoom(s,1);drop(s);s.remove();cur.splice(i,1)}
+  if(!cur.length){$('view').close();return}vi=Math.min(vi,cur.length-1);t.scrollLeft=vi*t.clientWidth;show()}
 let victims=[];const ask=ids=>{victims=ids;$('ct').textContent=ids.length===1?'¿Borrar este apunte?':'¿Borrar '+ids.length+' apuntes?';$('conf').showModal()};
 $('ed').onclick=()=>ask([editing]);$('cx').onclick=()=>$('conf').close();
-$('cok').onclick=async()=>{const v=victims.map(id=>items.find(x=>x.id===id)).filter(Boolean);$('conf').close();if($('edit').open)$('edit').close();if($('view').open)$('view').close();picking=false;picked.clear();draw();
+$('cok').onclick=async()=>{const v=victims.map(id=>items.find(x=>x.id===id)).filter(Boolean);$('conf').close();if($('edit').open)$('edit').close();if($('view').open)skip(v.map(x=>x.id));picking=false;picked.clear();draw();
   try{for(const x of v){await ref(x.id).delete();for(const a of [x.img,x.thumb,x.sheet].filter(Boolean))await assets.delete(a).catch(()=>{})}say(v.length===1?'Apunte borrado.':v.length+' apuntes borrados.')}catch(e){say(why(e))}usage()};
 $('sel').onclick=$('bx').onclick=()=>{picking=$('bulk').hidden;picked.clear();draw()};
+$('all').onclick=()=>{const f=filtered(),on=f.every(x=>picked.has(x.id));f.forEach(x=>on?picked.delete(x.id):picked.add(x.id));draw()};
+$('vd').onclick=()=>{const x=at();if(x)ask([x.id])};
 $('bd').onclick=()=>ask([...picked]);
 $('bt').onchange=async()=>{const t=$('bt').value,ids=[...picked];if(!t)return;$('bt').value='';picking=false;picked.clear();draw();try{for(const id of ids)await ref(id).update({topic:t});say(num(ids.length,'movido','movidos')+' a '+t+'.')}catch(e){say(why(e))}};
 
