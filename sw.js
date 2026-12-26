@@ -1,5 +1,5 @@
 /* App sin conexión + imágenes y vídeos servidos desde IndexedDB */
-const V='v3',SHELL=['./','index.html','local.js','mediabunny.js','manifest.webmanifest','icon-180.png','icon-512.png','fonts/b400.woff2','fonts/b500.woff2','fonts/b600.woff2','fonts/c700.woff2'];
+const V='v4',SHELL=['./','index.html','local.js','mediabunny.js','manifest.webmanifest','icon-180.png','icon-512.png','fonts/b400.woff2','fonts/b500.woff2','fonts/b600.woff2','fonts/c700.woff2'];
 addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k!==V)await caches.delete(k);await clients.claim()})()));
 addEventListener('message',e=>{if(e.data==='claim')e.waitUntil(clients.claim())});

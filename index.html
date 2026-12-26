@@ -74,6 +74,7 @@ dialog.full[open]{display:flex;flex-direction:column}
 .slide{flex:0 0 100%;height:100%;overflow:hidden;scroll-snap-align:center;scroll-snap-stop:always;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
 .slide img{width:100%;height:100%;object-fit:contain;margin:auto;user-select:none;-webkit-user-select:none}
 .slide video{width:100%;height:100%;object-fit:contain;background:#0d0d0d}
+.slide{position:relative}.track:focus{outline:0}.full .sound{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#ffcf0d;color:#121212}
 .slide.z{overflow:auto;display:block;touch-action:pan-x pan-y}
 .slide.z img{max-width:none;object-fit:fill}
 #vnote{margin:0;padding:4px 16px;max-height:22%;overflow:auto;white-space:pre-wrap}
@@ -93,10 +94,10 @@ dialog.full[open]{display:flex;flex-direction:column}
 </main>
 <div class="row" id="bulk" hidden><strong id="bn"></strong><select id="bt" aria-label="Mover a un tema"></select><button class="bad" id="bd">Borrar</button><button id="bx">Listo</button></div>
 
-<dialog class="full" id="view" aria-label="Visor"><div class="bar"><p id="vt"></p><button class="del" id="vd">Borrar</button><button id="vx">Cerrar</button></div><div class="track" id="track"></div><p id="vnote"></p>
+<dialog class="full" id="view" aria-label="Visor"><div class="bar"><p id="vt"></p><button class="del" id="vd">Borrar</button><button id="vx">Cerrar</button></div><div class="track" id="track" tabindex="-1" autofocus></div><p id="vnote"></p>
 <div class="bar"><button id="vp" aria-label="Anterior">‹</button><button id="vf" aria-pressed="false">Favorita</button><button id="vz">Ampliar</button><button id="ve">Editar</button><button id="vn" aria-label="Siguiente">›</button></div></dialog>
 
-<dialog class="full" id="rev" aria-label="Repaso"><div class="bar"><p id="rt"></p><button id="rx">Salir</button></div><div class="track" id="rtrack"></div>
+<dialog class="full" id="rev" aria-label="Repaso"><div class="bar"><p id="rt"></p><button id="rx">Salir</button></div><div class="track" id="rtrack" tabindex="-1" autofocus></div>
 <div class="bar"><button id="ragain">Otra vez</button><button id="rz">Ampliar</button><button class="main" id="rok">Me la sé</button></div></dialog>
 
 <dialog class="sheet" id="edit"><h2>Editar</h2><label>Título<input id="et" maxlength="120"></label><label>Tema<select id="es"></select></label><label id="enl" hidden>Nombre del tema nuevo<input id="en" maxlength="30"></label><label>Nota<textarea id="eo" rows="4" maxlength="2000"></textarea></label><div class="row"><button class="bad" id="ed">Borrar</button><button id="ex">Cancelar</button><button class="main" id="eok">Guardar</button></div></dialog>
@@ -232,8 +233,11 @@ $('aigo').onclick=async()=>{if(aiBusy){aiBusy.abort();return}
 /* zoom */
 function media(x){if(!x.video){const m=el('img',{alt:x.title||'Apunte de alemán',draggable:false});m.src=src(x.img);return m}
   const m=el('video',{controls:true,playsInline:true,preload:'metadata',poster:src(x.thumb)});m.setAttribute('aria-label',x.title||'Vídeo de alemán');m.defaultPlaybackRate=m.playbackRate=rate;
-  m.addEventListener('error',async()=>{if(m.dataset.r)return;m.dataset.r=1;try{const r=await fetch(src(x.img));if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob());if(!m.isConnected)return URL.revokeObjectURL(u);m.u=u;m.src=u}catch{const p=el('p',{textContent:'No se ha podido cargar el vídeo.'});p.style.margin='auto';m.replaceWith(p)}});m.src=src(x.img);return m}
+  m.addEventListener('error',async()=>{if(m.dataset.r)return;m.dataset.r=1;try{const r=await fetch(src(x.img));if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob());if(!m.isConnected)return URL.revokeObjectURL(u);m.u=u;m.src=u;if(m.parentNode===$('track').children[vi]||m.closest('#rtrack'))play(m)}catch{const p=el('p',{textContent:'No se ha podido cargar el vídeo.'});p.style.margin='auto';m.replaceWith(p)}});m.src=src(x.img);return m}
 const drop=s=>{const m=s.firstChild;if(m?.pause){m.pause();if(m.u)URL.revokeObjectURL(m.u)}s.replaceChildren()};
+/* si el navegador no deja empezar con sonido, empieza sin él y ofrece activarlo */
+function play(m){if(m?.tagName!=='VIDEO')return;m.play().catch(e=>{if(e?.name!=='NotAllowedError'||!m.isConnected||m.dataset.m)return;m.dataset.m=1;m.muted=true;
+  const b=el('button',{className:'sound',textContent:'Activar sonido',onclick(){m.muted=false;m.play().catch(()=>{});b.remove()}});m.parentNode.append(b);m.addEventListener('volumechange',()=>{if(!m.muted)b.remove()});m.play().catch(()=>{m.muted=false;b.remove()})})}
 let rate=1;const label=(b,x)=>b.textContent=x.video?'Vel. '+String(rate).replace('.',',')+'×':'Ampliar';
 function act(s,b){const m=s?.firstChild;if(m?.tagName!=='VIDEO')return fit(s);rate=rate===1?.75:rate===.75?.5:1;m.defaultPlaybackRate=m.playbackRate=rate;label(b,{video:1})}
 function zoom(s,z,cx,cy){const i=s.firstChild,t=s.parentNode;if(i?.tagName!=='IMG')return;const W=s.clientWidth,H=s.clientHeight;
@@ -256,12 +260,18 @@ for(const t of [$('track'),$('rtrack')]){let d=0,z0=1,last=0,sx=0,sy=0;const D=e
 function openView(x){cur=filtered().map(y=>y.id);vi=cur.indexOf(x.id);$('track').replaceChildren(...cur.map(()=>el('div',{className:'slide'})));$('view').showModal();$('track').scrollLeft=vi*$('track').clientWidth;show()}
 const at=()=>items.find(x=>x.id===cur[vi]);
 function show(){[...$('track').children].forEach((s,i)=>{const near=Math.abs(i-vi)<2;if(i!==vi){if(s.z>1)zoom(s,1);s.firstChild?.pause?.()}else if(s.firstChild?.pause)s.firstChild.playbackRate=rate;
-    if(near&&!s.firstChild){const x=items.find(y=>y.id===cur[i]);if(x)s.append(media(x))}else if(!near&&s.firstChild)drop(s)});info()}
+    if(near&&!s.firstChild){const x=items.find(y=>y.id===cur[i]);if(x)s.append(media(x))}else if(!near&&s.firstChild)drop(s)});play($('track').children[vi]?.firstChild);info()}
 function info(){const x=at();if(!x)return;$('vt').textContent=x.title||x.topic;label($('vz'),x);$('vnote').textContent=x.note||'';$('vnote').hidden=!x.note;$('vf').textContent=x.fav?'★ Favorita':'☆ Favorita';$('vf').setAttribute('aria-pressed',!!x.fav);$('vp').disabled=!vi;$('vn').disabled=vi>=cur.length-1}
 $('track').addEventListener('scroll',()=>{const n=Math.round($('track').scrollLeft/$('track').clientWidth);if(n!==vi&&n>=0&&n<cur.length&&$('view').open){vi=n;show()}},{passive:true});
 const go=d=>{const n=vi+d;if(n<0||n>=cur.length)return;zoom($('track').children[vi],1);$('track').scrollTo({left:n*$('track').clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
 $('vp').onclick=()=>go(-1);$('vn').onclick=()=>go(1);$('vx').onclick=()=>$('view').close();$('vz').onclick=()=>act($('track').children[vi],$('vz'));
-$('view').addEventListener('keydown',e=>{if(e.target.tagName==='VIDEO')return;if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}if(e.key==='ArrowRight'){e.preventDefault();go(1)}});
+/* teclado: en vídeos ← → mueven 2 s y espacio pausa; ↑ ↓ cambian de apunte. En captura, para adelantarse al reproductor */
+const seek=(m,d)=>{m.currentTime=Math.min(Math.max(0,m.currentTime+d),m.duration||0)};
+const keys=(dlg,now,move)=>document.addEventListener('keydown',e=>{if(!dlg.open||$('edit').open||$('conf').open||e.altKey||e.ctrlKey||e.metaKey)return;
+  const m=now()?.firstChild,v=m?.tagName==='VIDEO',side={ArrowLeft:-1,ArrowRight:1}[e.key],up={ArrowUp:-1,ArrowDown:1}[e.key];
+  if(side&&v)seek(m,side*2);else if((side||up)&&move)move(side||up);else if(e.key===' '&&v&&e.target.tagName!=='BUTTON'){if(!e.repeat)m.paused?play(m):m.pause()}else return;
+  e.preventDefault();e.stopPropagation()},true);
+keys($('view'),()=>$('track').children[vi],d=>go(d));keys($('rev'),()=>$('rtrack').firstChild);
 $('view').addEventListener('close',()=>{[...$('track').children].forEach(drop);$('track').replaceChildren();$('track').classList.remove('zoom')});
 addEventListener('resize',()=>{if($('view').open){const s=$('track').children[vi];if(s)zoom(s,1);$('track').scrollLeft=vi*$('track').clientWidth}});
 $('vf').onclick=()=>{const x=at();if(x)save(x.id,{fav:!x.fav})};$('ve').onclick=()=>{const x=at();if(x)openEdit(x)};
@@ -287,7 +297,7 @@ $('bt').onchange=async()=>{const t=$('bt').value,ids=[...picked];if(!t)return;$(
 /* repaso */
 $('review').onclick=()=>{const d=filtered().filter(x=>(x.due||0)<=Date.now());for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}revQ=d.slice(0,20).map(x=>x.id);revDone=0;$('rev').showModal();revShow()};
 function revShow(){let x;while(revQ.length&&!(x=items.find(y=>y.id===revQ[0])))revQ.shift();if(!x){$('rev').close();say('Repaso terminado: '+revDone+(revDone===1?' sabido.':' sabidos.'));return}
-  $('rt').textContent=(x.title||x.topic)+' · quedan '+revQ.length;const s=el('div',{className:'slide'});[...$('rtrack').children].forEach(drop);s.append(media(x));label($('rz'),x);$('rtrack').classList.remove('zoom');$('rtrack').replaceChildren(s)}
+  $('rt').textContent=(x.title||x.topic)+' · quedan '+revQ.length;const s=el('div',{className:'slide'});[...$('rtrack').children].forEach(drop);s.append(media(x));label($('rz'),x);$('rtrack').classList.remove('zoom');$('rtrack').replaceChildren(s);play(s.firstChild)}
 $('rok').onclick=()=>{const x=items.find(y=>y.id===revQ[0]);if(x){const b=Math.min(x.box||0,STEPS.length-1);save(x.id,{box:b+1,due:Date.now()+STEPS[b]*DAY-DAY/4});revDone++}revQ.shift();revShow()};
 $('ragain').onclick=()=>{const id=revQ.shift();if(items.find(x=>x.id===id)?.box)save(id,{box:0,due:0});revQ.push(id);revShow()};
 $('rx').onclick=()=>$('rev').close();$('rz').onclick=()=>act($('rtrack').firstChild,$('rz'));$('rev').addEventListener('close',()=>[...$('rtrack').children].forEach(drop));
