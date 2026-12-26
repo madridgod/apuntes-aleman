@@ -104,7 +104,7 @@ dialog.full[open]{display:flex;flex-direction:column}
 <dialog class="full" id="rev" aria-label="Repaso"><div class="bar"><p id="rt"></p><button id="rx">Salir</button></div><div class="track" id="rtrack" tabindex="-1" autofocus></div>
 <div class="bar"><button id="ragain">Otra vez</button><button id="rz">Ampliar</button><select id="rr" class="spd" aria-label="Velocidad"></select><button class="main" id="rok">Me la sé</button></div></dialog>
 
-<dialog class="sheet" id="copy"><h2>Copia y paso a otro dispositivo</h2><p>La copia sale en archivos de unos 200 MB: guárdalos en Drive o iCloud. Para pasarlo al móvil, abre allí la app, pulsa Recuperar y elige los archivos. No hay que convertir nada otra vez.</p><label id="bnl" hidden><input type="checkbox" id="bnew"> Solo lo que no está en copias anteriores</label><div class="row"><button id="bk">Hacer copia</button><button id="rs">Recuperar</button></div><p id="bks" role="status"></p><div id="parts"></div><input id="rf" type="file" multiple hidden><div class="row"><button id="bcl">Cerrar</button></div></dialog>
+<dialog class="sheet" id="copy"><h2>Copia y paso a otro dispositivo</h2><p>La copia sale en archivos de unos 200 MB: guárdalos en Drive o iCloud. Para pasarlo al móvil, abre allí la app, pulsa Recuperar y marca varios archivos a la vez, de 5 en 5. La app recuerda qué partes faltan.</p><label id="bnl" hidden><input type="checkbox" id="bnew"> Solo lo que no está en copias anteriores</label><div class="row"><button id="bk">Hacer copia</button><button id="rs">Recuperar</button></div><p id="bks" role="status"></p><div id="parts"></div><input id="rf" type="file" multiple hidden><div class="row"><button id="bcl">Cerrar</button></div></dialog>
 <dialog class="sheet" id="edit"><h2>Editar</h2><label>Título<input id="et" maxlength="120"></label><label>Tema<select id="es"></select></label><label id="enl" hidden>Nombre del tema nuevo<input id="en" maxlength="30"></label><label>Nota<textarea id="eo" rows="4" maxlength="2000"></textarea></label><div class="row"><button class="bad" id="ed">Borrar</button><button id="ex">Cancelar</button><button class="main" id="eok">Guardar</button></div></dialog>
 <dialog class="sheet" id="conf"><h2 id="ct"></h2><p>No se puede deshacer. El original de tu iPhone no se toca.</p><div class="row"><button id="cx">Cancelar</button><button class="bad" id="cok">Borrar</button></div></dialog>
 
@@ -326,7 +326,7 @@ let qt;$('q').oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{q=$('q').value;sh
 /* copia: un botón por parte, para que el navegador no bloquee las descargas seguidas; cada parte vale por sí sola */
 const mb=n=>Math.max(1,Math.round(n/1e6))+' MB',st=t=>$('bks').textContent=t||'';
 const err=e=>why(e)+(e?.message||e?.name?' (Detalle: '+(e.message||e.name)+')':'');
-let making=false;$('cop').onclick=$('cop2').onclick=()=>$('copy').showModal();$('bcl').onclick=()=>$('copy').close();
+let making=false;$('cop').onclick=$('cop2').onclick=()=>{if(!$('bks').textContent)st(missing());$('copy').showModal()};$('bcl').onclick=()=>$('copy').close();
 async function savePart(p,k,of,b){if(making)return;making=true;b.disabled=true;b.textContent='Preparando parte '+k+' de '+of+'…';const again=()=>'Guardar parte '+k+' de '+of+' ('+mb(p.bytes)+')';
   try{const f=p.file||=await backup.make(p.ids,k,of);
     if(phone&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){b.textContent=e?.name==='NotAllowedError'?'Lista. Toca otra vez para guardar la parte '+k:again();if(e?.name!=='AbortError'&&e?.name!=='NotAllowedError')throw e;return}}
@@ -341,11 +341,18 @@ $('bk').onclick=async()=>{if(making)return;if(!items.length){st('Aún no hay nad
     else{st(ps.length===1?'Lista. Pulsa para guardarla:':'Son '+ps.length+' archivos. Guárdalos uno a uno:');
       $('parts').replaceChildren(...ps.map((p,i)=>{const b=el('button',{textContent:'Guardar parte '+(i+1)+' de '+ps.length+' ('+mb(p.bytes)+')'});b.onclick=()=>savePart(p,i+1,ps.length,b);return b}))}
   }catch(e){st('No se ha podido preparar la copia. '+err(e))}$('bk').disabled=$('rs').disabled=false};
-$('rs').onclick=()=>$('rf').click();$('rf').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;$('rs').disabled=$('bk').disabled=true;$('parts').replaceChildren();let n=0,bad=0,er=null;awake(true);
+/* recuerda qué partes de cada copia se han recuperado ya en este dispositivo */
+const partOf=f=>{const m=/^(.*)-parte-(\d+)-de-(\d+)/.exec(f.name);return m&&{set:m[1],k:+m[2],of:+m[3]}};
+const got=()=>{try{return JSON.parse(localStorage.getItem('partes'))||{}}catch{return{}}};
+const gotAdd=f=>{const p=partOf(f);if(!p)return;const g=got(),e=g[p.set]||={of:p.of,ok:[]};if(!e.ok.includes(p.k))e.ok.push(p.k);e.t=Date.now();try{localStorage.setItem('partes',JSON.stringify(g))}catch{}};
+const ranges=a=>{const o=[];for(const n of a){const l=o.at(-1);l&&l[1]===n-1?l[1]=n:o.push([n,n])}return o.map(([a,b])=>a===b?a:a+' a '+b).join(', ')};
+function missing(){const e=Object.values(got()).sort((a,b)=>b.t-a.t)[0];if(!e||!items.length)return '';const f=[];for(let k=1;k<=e.of;k++)if(!e.ok.includes(k))f.push(k);
+  return f.length?'Llevas '+e.ok.length+' de '+e.of+' partes. '+(f.length===1?'Falta la ':'Faltan: ')+ranges(f)+'.':'Tienes las '+e.of+' partes.'}
+$('rs').onclick=()=>$('rf').click();$('rf').onchange=async e=>{const fs=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true}));e.target.value='';if(!fs.length)return;$('rs').disabled=$('bk').disabled=true;$('parts').replaceChildren();let n=0,bad=0,er=null;awake(true);
   for(let i=0;i<fs.length;i++){const t=(d,a)=>st('Recuperando archivo '+(i+1)+' de '+fs.length+': '+Math.round(d/a*100)+' %. No cierres la página ni bloquees el móvil.');t(0,1);
-    try{n+=await backup.restore(fs[i],t)}catch(x){if(x?.code==='format')bad++;else{er=x;break}}}
+    try{n+=await backup.restore(fs[i],t);gotAdd(fs[i])}catch(x){if(x?.code==='format')bad++;else{er=x;break}}}
   await settle();awake(false);$('rs').disabled=$('bk').disabled=false;
-  st([num(n,'apunte recuperado.','apuntes recuperados.'),!n&&!bad&&!er?'Ya los tenías todos.':'',bad?num(bad,'archivo no es una copia de esta app o está incompleto.','archivos no son copias de esta app o están incompletos.'):'',er?err(er)+' Vuelve a elegir los mismos archivos: sigue por donde iba.':''].filter(Boolean).join(' '));usage()};
+  st([num(n,'apunte recuperado.','apuntes recuperados.'),!n&&!bad&&!er?'Ya los tenías todos.':'',bad?num(bad,'archivo no es una copia de esta app o está incompleto.','archivos no son copias de esta app o están incompletos.'):'',er?err(er)+' Vuelve a elegir los mismos archivos: sigue por donde iba.':'',missing()].filter(Boolean).join(' '));usage()};
 let small=false;try{small=localStorage.getItem('small')==='1'}catch{}
 const sz=()=>{$('grid').classList.toggle('small',small);$('size').textContent=small?'Más grandes':'Más pequeñas'};sz();
 $('size').onclick=()=>{small=!small;try{localStorage.setItem('small',small?'1':'0')}catch{}sz()};
