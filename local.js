@@ -32,10 +32,12 @@ const MAGIC='APUNTES1';
 const PACK=200e6,media=c=>[c.img,c.thumb,c.sheet].filter(Boolean),getBlob=id=>tx('blobs','readonly',s=>s.get(id));
 window.backup={
   /* reparte los apuntes en grupos de unos 200 MB */
-  async plan(onlyNew){const out=[];let cur=[],n=0;
-    for(const [id,c] of cards){if(onlyNew&&c.saved)continue;let z=0;for(const m of media(c))z+=(await getBlob(m))?.size||0;
-      if(cur.length&&n+z>(window.PACK_TEST||PACK)){out.push(cur);cur=[];n=0}cur.push(id);n+=z}
-    if(cur.length)out.push(cur);return out},
+  async plan(onlyNew,note){const out=[],list=[...cards].filter(([,c])=>!(onlyNew&&c.saved));let cur=null,done=0;
+    for(let k=0;k<list.length;k+=50){const part=list.slice(k,k+50);
+      const sizes=await Promise.all(part.map(async([,c])=>(await Promise.all(media(c).map(getBlob))).reduce((a,b)=>a+(b?.size||0),0)));
+      part.forEach(([id],i)=>{if(!cur||cur.ids.length&&cur.bytes+sizes[i]>(window.PACK_TEST||PACK))out.push(cur={ids:[],bytes:0});cur.ids.push(id);cur.bytes+=sizes[i]});
+      note?.(done+=part.length,list.length)}
+    return out},
   async make(ids,k=1,of=1){const files=[],parts=[],list=ids.filter(id=>cards.has(id)).map(id=>[id,{...cards.get(id),saved:true}]);
     for(const [,c] of list)for(const id of media(c)){const b=await getBlob(id);if(b){files.push({id,type:b.type,size:b.size});parts.push(b)}}
     const j=new TextEncoder().encode(JSON.stringify({cards:list,files})),n=new Uint8Array(4);new DataView(n.buffer).setUint32(0,j.length);
